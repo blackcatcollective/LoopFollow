@@ -1,0 +1,38 @@
+name: Refresh LoopFollow build schedule
+
+# Renew the existing schedule during quiet periods without committing to main.
+# Use the request event so a no-update cancellation still refreshes the schedule.
+on:
+  workflow_run:
+    workflows: ['4. Build LoopFollow']
+    branches: [main]
+    types: [requested]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  refresh:
+    if: >-
+      github.repository == 'blackcatcollective/LoopFollow' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.workflow_run.event == 'schedule' ||
+       github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refresh only an active schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/build_LoopFollow.yml"
+          state=$(gh api "$endpoint" --jq '.state')
+          if [[ "$state" != active ]]; then
+            echo "Leaving the build workflow unchanged ($state)."
+            exit 0
+          fi
+          gh api --method PUT "$endpoint/enable"
+          echo "Refreshed the LoopFollow build schedule."
